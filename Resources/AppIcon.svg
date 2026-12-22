@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="graphite" x1="0.47" y1="0" x2="0.53" y2="1">
+      <stop stop-color="#37393e"/>
+      <stop offset=".46" stop-color="#25272d"/>
+      <stop offset="1" stop-color="#14161b"/>
+    </linearGradient>
+    <radialGradient id="softLight" cx=".41" cy="0" r=".82">
+      <stop stop-color="#ffffff" stop-opacity=".033"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".28"/>
+      <stop offset=".12" stop-color="#fff" stop-opacity=".09"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".035"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".23"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="135%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+    <filter id="contact" x="-15%" y="-15%" width="130%" height="135%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+  <g id="base">
+    <path d="M391 100H633C717 100 759 100 805 116C853 133 891 171 908 219C924 265 924 307 924 391V633C924 717 924 759 908 805C891 853 853 891 805 908C759 924 717 924 633 924H391C307 924 265 924 219 908C171 891 133 853 116 805C100 759 100 717 100 633V391C100 307 100 265 116 219C133 171 171 133 219 116C265 100 307 100 391 100Z" transform="translate(0 10)" fill="#0b1017" opacity=".19" filter="url(#shadow)"/>
+    <path d="M391 100H633C717 100 759 100 805 116C853 133 891 171 908 219C924 265 924 307 924 391V633C924 717 924 759 908 805C891 853 853 891 805 908C759 924 717 924 633 924H391C307 924 265 924 219 908C171 891 133 853 116 805C100 759 100 717 100 633V391C100 307 100 265 116 219C133 171 171 133 219 116C265 100 307 100 391 100Z" transform="translate(0 3)" fill="#080a0f" opacity=".15" filter="url(#contact)"/>
+    <path d="M391 100H633C717 100 759 100 805 116C853 133 891 171 908 219C924 265 924 307 924 391V633C924 717 924 759 908 805C891 853 853 891 805 908C759 924 717 924 633 924H391C307 924 265 924 219 908C171 891 133 853 116 805C100 759 100 717 100 633V391C100 307 100 265 116 219C133 171 171 133 219 116C265 100 307 100 391 100Z" fill="url(#graphite)"/>
+    <path d="M391 100H633C717 100 759 100 805 116C853 133 891 171 908 219C924 265 924 307 924 391V633C924 717 924 759 908 805C891 853 853 891 805 908C759 924 717 924 633 924H391C307 924 265 924 219 908C171 891 133 853 116 805C100 759 100 717 100 633V391C100 307 100 265 116 219C133 171 171 133 219 116C265 100 307 100 391 100Z" fill="url(#softLight)"/>
+    <path d="M391 100H633C717 100 759 100 805 116C853 133 891 171 908 219C924 265 924 307 924 391V633C924 717 924 759 908 805C891 853 853 891 805 908C759 924 717 924 633 924H391C307 924 265 924 219 908C171 891 133 853 116 805C100 759 100 717 100 633V391C100 307 100 265 116 219C133 171 171 133 219 116C265 100 307 100 391 100Z" fill="none" transform="translate(2.5 2.5) scale(.9951171875)" stroke-width="4" stroke="url(#edge)"/>
+  </g>
+  <path id="HIDra" fill="#fdfcf9" transform="translate(26 0)" d="M244 314a36 36 0 0 1 72 0V469Q316 476 323 476H471C551 476 592 433 592 356V314a36 36 0 0 1 72 0V356C664 401 653 439 631 469Q626 476 635 476H740a36 36 0 0 1 0 72H635Q626 548 631 555C653 585 664 623 664 668V710a36 36 0 0 1 -72 0V668C592 591 551 548 471 548H323Q316 548 316 555V710a36 36 0 0 1 -72 0Z"/>
+</svg>
