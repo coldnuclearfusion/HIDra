@@ -470,7 +470,7 @@ final class IntegrationTest {
     private func uninstall() async {
         let fm = FileManager.default, home = fm.homeDirectoryForCurrentUser
         let applications = home.appending(path: "Applications"), created = !fm.fileExists(atPath: applications.path)
-        let id = "local.hidra.trashprobe", neighbour = id + ".beta"
+        let id = "local.hidratrashmaker.trashprobe", neighbour = id + ".beta"
         func makeApp(_ name: String, _ id: String) -> URL {
             let url = applications.appending(path: "\(name).app")
             try? fm.createDirectory(at: url.appending(path: "Contents"), withIntermediateDirectories: true)
@@ -486,7 +486,8 @@ final class IntegrationTest {
         let app = makeApp("HIDraTrashProbe", id), other = makeApp("HIDraTrashProbe Beta", neighbour)
         let mine = [makeTrace("Caches/\(id)"), makeTrace("Application Support/\(id)"), makeTrace("HTTPStorages/\(id)"), makeTrace("Saved Application State/\(id).savedState")]
         let named = makeTrace("Application Support/HIDraTrashProbe")
-        let theirs = [makeTrace("Caches/\(neighbour)"), makeTrace("Application Support/\(neighbour)")]
+        let maker = makeTrace("Logs/HIDraTrashMaker")
+        let theirs = [maker, makeTrace("Caches/\(neighbour)"), makeTrace("Application Support/\(neighbour)")]
         func exists(_ urls: [URL]) -> Bool { urls.allSatisfy { fm.fileExists(atPath: $0.path) } }
         func gone(_ urls: [URL]) -> Bool { urls.allSatisfy { !fm.fileExists(atPath: $0.path) } }
 
@@ -497,6 +498,9 @@ final class IntegrationTest {
         let paths = { (urls: [URL]) in Set(urls.map(\.standardizedFileURL.path)) }
         check("앱 삭제: 확실한 흔적만 기본 선택", paths(certain.map(\.url)) == paths([app] + mine), "\(certain.count)개")
         check("앱 삭제: 이름만 같은 폴더는 확인 필요", paths(traces.filter { $0.caution != nil }.map(\.url)) == paths([named]), "")
+
+        let alone = Uninstaller.traces(of: target, among: [target]).filter { $0.caution != nil }
+        check("앱 삭제: 제작사 폴더는 같은 회사의 다른 앱이 없을 때만 보여 줌", paths(alone.map(\.url)) == paths([named, maker]), "")
 
         var outcome = await Uninstaller.remove(target, certain)
         check("앱 삭제: 휴지통으로 이동", outcome.failed.isEmpty && gone([app] + mine), outcome.failed.map(\.reason).joined(separator: ", "))
@@ -528,7 +532,7 @@ final class IntegrationTest {
 
         // 뒷정리: 이 점검이 만든 것만 지운다.
         outcome = await Uninstaller.remove(target, certain)
-        for url in outcome.moved.map(\.trash) + [other, named] + theirs where url.path.contains("trashprobe") || url.path.contains("HIDraTrashProbe") { try? fm.removeItem(at: url) }
+        for url in outcome.moved.map(\.trash) + [other, named] + theirs where ["trashprobe", "HIDraTrashProbe", "HIDraTrashMaker"].contains(where: url.path.contains) { try? fm.removeItem(at: url) }
         if created, (try? fm.contentsOfDirectory(atPath: applications.path))?.filter({ $0 != ".DS_Store" && $0 != ".localized" }).isEmpty == true { try? fm.removeItem(at: applications) }
     }
 

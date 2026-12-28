@@ -223,6 +223,19 @@ private let cmd = SwitcherModifier.command.flag
         #expect(m.matchInVendorFolder("Chrome") == .uncertain("제작사 폴더에서 찾은 항목"))
         #expect(m.matchInVendorFolder("Drive") == nil)
         #expect(m.matchInVendorFolder("RLZ") == nil)
+        #expect(m.matchVendorFolder() == nil)
+    }
+    @Test func wholeVendorFolderOnlyWithoutSiblings() {
+        let vpn = AppIdentity(name: "Maker VPN", bundleID: "com.maker.1.macos"), other = AppIdentity(name: "Other", bundleID: "com.other.app")
+        let alone = TraceMatcher(app: vpn, others: [vpn, other])
+        #expect(alone.match("Maker") == nil && alone.isVendorFolder("Maker"))
+        #expect(alone.matchVendorFolder() == .uncertain("제작사 이름으로 된 폴더"))
+        #expect(TraceMatcher(app: vpn, others: [AppIdentity(name: "Notes", bundleID: "com.maker.notes")]).matchVendorFolder() == nil)
+        #expect(TraceMatcher(app: AppIdentity(name: "Client", bundleID: "com.riverstone.client"), others: []).isVendorFolder("River Stone"))
+        for id in ["com.apple.dt.Tool", "io.github.someone.tool", "org.tool"] {
+            let m = TraceMatcher(app: AppIdentity(name: "Tool", bundleID: id), others: [])
+            #expect(!["Apple", "GitHub", "Tool"].contains(where: m.isVendorFolder) && m.matchVendorFolder() == nil, "\(id)")
+        }
     }
     @Test func vagueIdentifiersMatchNothing() {
         let m = TraceMatcher(app: AppIdentity(name: "X", bundleID: "a.b"), others: [])

@@ -65,15 +65,30 @@ public struct TraceMatcher: Sendable {
         return nil
     }
 
-    /// `Application Support/Google` 처럼 회사 이름으로 된 폴더인가. 폴더 자체가 아니라 그 안을 `matchInVendorFolder`로 본다.
-    public func isVendorFolder(_ name: String) -> Bool {
+    /// 식별자에 적힌 회사 이름. `com.google.Chrome`이면 google
+    private static func vendor(_ app: AppIdentity) -> String? {
         let parts = app.bundleID.lowercased().split(separator: ".")
-        return parts.count >= 3 && parts[1].count >= 3 && name.lowercased() == parts[1]
+        guard parts.count >= 3, parts[1].count >= 3, parts[1] != "apple" else { return nil }
+        // io.github.사용자.앱 처럼 회사가 아니라 코드를 올려 둔 곳의 이름인 경우
+        if parts.count > 3, ["github", "gitlab"].contains(parts[1]) { return nil }
+        return String(parts[1])
+    }
+
+    /// `Application Support/Google` 처럼 회사 이름으로 된 폴더인가. `Riot Games`와 riotgames처럼 띄어쓰기만 다른 것도 같게 본다.
+    public func isVendorFolder(_ name: String) -> Bool {
+        Self.vendor(app) == name.lowercased().replacingOccurrences(of: " ", with: "")
+    }
+
+    /// 같은 회사의 다른 앱이 설치되어 있지 않으면 회사 폴더를 통째로 보여 준다. 명령어 도구처럼 앱 목록에 없는 것이 쓸 수도 있어 확실하다고 보지 않는다.
+    /// 다른 앱이 있으면 nil. 그때는 폴더 안을 `matchInVendorFolder`로 본다.
+    public func matchVendorFolder() -> TraceMatch? {
+        guard let vendor = Self.vendor(app), !others.contains(where: { Self.vendor($0) == vendor }) else { return nil }
+        return .uncertain("제작사 이름으로 된 폴더")
     }
 
     /// 회사 폴더 안의 항목. 사용자 데이터일 수 있어 이름이 맞아도 확실하다고 보지 않는다.
     public func matchInVendorFolder(_ child: String) -> TraceMatch? {
-        let vendor = app.bundleID.lowercased().split(separator: ".").dropFirst().first.map(String.init) ?? ""
+        guard let vendor = Self.vendor(app) else { return nil }
         func names(_ a: AppIdentity) -> Set<String> {
             let full = a.name.lowercased()
             return full.hasPrefix(vendor + " ") ? [full, String(full.dropFirst(vendor.count + 1))] : [full]

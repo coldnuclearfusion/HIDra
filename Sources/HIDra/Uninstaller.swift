@@ -96,6 +96,7 @@ enum Uninstaller {
                 case .uncertain(let why): result.append(trace(item, caution: why))
                 case nil:
                     guard matcher.isVendorFolder(item.lastPathComponent) else { break }
+                    if case .uncertain(let why) = matcher.matchVendorFolder() { result.append(trace(item, caution: why)); break }
                     for child in (try? FileManager.default.contentsOfDirectory(at: item, includingPropertiesForKeys: nil)) ?? [] {
                         if case .uncertain(let why) = matcher.matchInVendorFolder(child.lastPathComponent) { result.append(trace(child, caution: why)) }
                     }
@@ -107,10 +108,13 @@ enum Uninstaller {
 
     private static func trace(_ url: URL, caution: String?) -> Trace {
         // 옮기려면 상위 폴더에 쓸 수 있어야 하고, 옮기는 것이 폴더(앱 포함)면 그 폴더에도 쓸 수 있어야 한다.
-        let locked = access(url.deletingLastPathComponent().path, W_OK) != 0 || (isFolder(url) && access(url.path, W_OK) != 0)
+        let locked = lacksPermission(url.deletingLastPathComponent().path) || (isFolder(url) && lacksPermission(url.path))
         let protected = ["Containers", "Group Containers"].contains(url.deletingLastPathComponent().lastPathComponent)
         return Trace(url: url, size: protected ? nil : size(url), caution: caution, needsAdmin: locked)
     }
+
+    /// 소유자나 접근 권한 때문에 쓸 수 없는가. macOS가 보호하는 폴더도 쓸 수 없지만(EPERM), 그것은 관리자 암호로 풀리지 않으므로 따로 본다.
+    private static func lacksPermission(_ path: String) -> Bool { access(path, W_OK) != 0 && errno == EACCES }
 
     private static func isFolder(_ url: URL) -> Bool {
         let v = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
