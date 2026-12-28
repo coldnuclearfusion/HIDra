@@ -342,3 +342,50 @@ private let cmd = SwitcherModifier.command.flag
         #expect(try Config.decode(Data("{}".utf8)).alarm.alarms.isEmpty)
     }
 }
+
+@Suite struct AdminScriptTests {
+    private func run(_ script: String) throws -> String {
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(filePath: "/bin/sh")
+        p.arguments = ["-c", script]
+        p.standardOutput = out
+        try p.run()
+        return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    }
+
+    @Test func movesExactlyTheGivenPathsWhateverTheirNames() throws {
+        let fm = FileManager.default, root = fm.temporaryDirectory.appending(path: "hidra-admin-\(UUID())")
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root.appending(path: "trash/taken"), withIntermediateDirectories: true)
+        let names = ["It's $(touch pwned) `x`; \"q\".app", "-rf", "taken", "없는 파일"]
+        for n in names.dropLast() { try fm.createDirectory(at: root.appending(path: n), withIntermediateDirectories: true) }
+        let moves = names.map { AdminScript.Move(from: root.appending(path: $0).path, to: root.appending(path: "trash/\($0)").path, owner: "\(getuid()):\(getgid())") }
+        let result = AdminScript.failures(try run("cd \(AdminScript.quote(root.path))\n" + AdminScript.script(moves)), count: moves.count)
+        #expect(result[0] == nil && result[1] == nil)
+        #expect(result[2] != nil && result[3] != nil)
+        #expect(Set(try fm.contentsOfDirectory(atPath: root.path)) == ["trash", "taken"])
+        #expect(try fm.contentsOfDirectory(atPath: root.appending(path: "trash/taken").path).isEmpty)
+    }
+
+    @Test func stopsWhenTheAppItselfCannotBeMoved() throws {
+        let fm = FileManager.default, root = fm.temporaryDirectory.appending(path: "hidra-admin-\(UUID())")
+        defer { try? fm.removeItem(at: root) }
+        for n in ["A.app", "file", "trash/A.app"] { try fm.createDirectory(at: root.appending(path: n), withIntermediateDirectories: true) }
+        let moves = ["A.app", "file"].map { AdminScript.Move(from: root.appending(path: $0).path, to: root.appending(path: "trash/\($0)").path, owner: "\(getuid()):\(getgid())") }
+        let output = try run(AdminScript.script(moves, app: moves[0].from))
+        #expect(AdminScript.failures(output, count: 2).allSatisfy { $0 != nil })
+        #expect(fm.fileExists(atPath: moves[1].from))
+    }
+
+    @Test func readsResults() {
+        #expect(AdminScript.failures("ok 0\nfail 1 mv: 안 됨\nok 9\n쓰레기", count: 3) == [nil, "mv: 안 됨", "옮기지 못했습니다."])
+    }
+
+    @Test func launchItemsBelongToTheAppTheyRun() {
+        let item = LaunchItem(plist: ["Label": "com.maker.updater", "ProgramArguments": ["/Applications/Some App.app/Contents/Resources/updater", "-x"]])
+        #expect(item?.label == "com.maker.updater")
+        #expect(item?.runs(inside: "/Applications/Some App.app") == true)
+        #expect(item?.runs(inside: "/Applications/Some") == false)
+        #expect(LaunchItem(plist: ["Label": "x"]) == nil)
+    }
+}

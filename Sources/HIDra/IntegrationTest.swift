@@ -501,8 +501,30 @@ final class IntegrationTest {
         var outcome = await Uninstaller.remove(target, certain)
         check("앱 삭제: 휴지통으로 이동", outcome.failed.isEmpty && gone([app] + mine), outcome.failed.map(\.reason).joined(separator: ", "))
         check("앱 삭제: 이웃 앱과 미선택 항목은 그대로", exists([other, named] + theirs), "")
-        let failed = Uninstaller.restore(outcome)
+        let failed = await Uninstaller.restore(outcome)
         check("앱 삭제: 되돌리기", failed == 0 && exists([app] + mine), "")
+
+        // 관리자 소유 앱. 암호 창 대신 쓰기를 막은 폴더를 풀어 주는 것으로 흉내 낸다.
+        let mode = { (m: Int) in try? fm.setAttributes([.posixPermissions: m], ofItemAtPath: app.path) }
+        _ = mode(0o555)
+        let locked = Uninstaller.traces(of: target, among: apps).filter { $0.caution == nil }
+        check("앱 삭제: 쓸 수 없는 앱은 관리자 암호 필요", locked.filter(\.needsAdmin).map(\.url.lastPathComponent) == [app.lastPathComponent], "")
+        outcome = await Uninstaller.remove(target, locked) { _, _ in nil }
+        check("앱 삭제: 암호 창에서 취소하면 그대로", outcome.cancelled && outcome.moved.isEmpty && exists([app] + mine), "")
+        outcome = await Uninstaller.remove(target, locked) { _, _ in "fail 0 시험" }
+        check("앱 삭제: 앱을 못 옮기면 나머지도 그대로", outcome.failed.count == 1 && outcome.moved.isEmpty && exists([app] + mine), "")
+        let asUser: Uninstaller.AdminRunner = { script, _ in
+            let p = Process(), out = Pipe()
+            p.executableURL = URL(filePath: "/bin/sh")
+            p.arguments = ["-c", "/bin/chmod u+w " + AdminScript.quote(app.path) + "\n" + script]
+            p.standardOutput = out
+            guard (try? p.run()) != nil else { return "" }
+            return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        }
+        outcome = await Uninstaller.remove(target, locked, admin: asUser)
+        check("앱 삭제: 관리자 권한으로 이동", outcome.failed.isEmpty && gone([app] + mine), outcome.failed.map(\.reason).joined(separator: ", "))
+        let notRestored = await Uninstaller.restore(outcome, admin: asUser)
+        check("앱 삭제: 관리자 소유 앱 되돌리기", notRestored == 0 && exists([app] + mine), "")
 
         // 뒷정리: 이 점검이 만든 것만 지운다.
         outcome = await Uninstaller.remove(target, certain)

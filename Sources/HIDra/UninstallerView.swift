@@ -42,7 +42,7 @@ final class UninstallerModel: ObservableObject {
     func show(_ found: [Trace]) {
         scanTask?.cancel()
         traces = found
-        checked = Set(found.filter { $0.caution == nil && !$0.needsAdmin }.map(\.url))
+        checked = Set(found.filter { $0.caution == nil }.map(\.url))
         busy = false
     }
 
@@ -52,7 +52,7 @@ final class UninstallerModel: ObservableObject {
         Task {
             let result = await Uninstaller.remove(app, chosen)
             busy = false
-            if result.stillRunning { outcome = result; return }
+            if result.stillRunning || result.cancelled { outcome = result; return }
             await load()
             if apps.contains(app) { scan() } else { selection = nil }
             outcome = result
@@ -60,11 +60,16 @@ final class UninstallerModel: ObservableObject {
     }
 
     func undo() {
-        guard let done = outcome else { return }
-        let failed = Uninstaller.restore(done)
-        outcome = nil
-        Log.info("앱 삭제 되돌리기: 실패 \(failed)개")
-        Task { await load() }
+        guard let done = outcome, !busy else { return }
+        busy = true
+        Task {
+            let failed = await Uninstaller.restore(done)
+            busy = false
+            guard let failed else { return } // 암호 창에서 취소하면 되돌리기 버튼을 남겨 둔다
+            outcome = nil
+            Log.info("앱 삭제 되돌리기: 실패 \(failed)개")
+            await load()
+        }
     }
 }
 
@@ -98,9 +103,8 @@ struct UninstallerTab: View {
             if let outcome = model.outcome { OutcomeView(outcome: outcome) { model.undo() }.padding(12) }
             if let app = model.selection {
                 List {
-                    section("앱과 관련 파일", model.traces.filter { $0.caution == nil && !$0.needsAdmin })
-                    section("다른 앱의 파일일 수 있어 확인이 필요한 항목", model.traces.filter { $0.caution != nil && !$0.needsAdmin })
-                    adminSection(model.traces.filter(\.needsAdmin))
+                    section("앱과 관련 파일", model.traces.filter { $0.caution == nil })
+                    section("다른 앱의 파일일 수 있어 확인이 필요한 항목", model.traces.filter { $0.caution != nil })
                 }
                 Divider()
                 HStack {
@@ -114,7 +118,7 @@ struct UninstallerTab: View {
                 .confirmationDialog("‘\(app.name)’ 및 관련 파일 \(model.chosen.count)개를 휴지통으로 옮길까요?", isPresented: $confirming) {
                     Button("휴지통으로 이동", role: .destructive) { model.remove() }
                 } message: {
-                    Text("실행 중인 앱은 먼저 종료되고, 앱에 허용한 권한도 초기화됩니다. 휴지통을 비우기 전에는 파일을 되돌릴 수 있습니다.")
+                    Text("실행 중인 앱은 먼저 종료되고, 앱에 허용한 권한도 초기화됩니다. 휴지통을 비우기 전에는 파일을 되돌릴 수 있습니다." + (model.chosen.contains(where: \.needsAdmin) ? " 관리자 암호가 필요합니다." : ""))
                 }
             } else if model.outcome == nil {
                 ContentUnavailableView("삭제할 앱을 선택하세요", systemImage: "trash", description: Text("앱을 지워도 남는 설정, 캐시, 로그 파일까지 찾아 함께 휴지통으로 옮깁니다."))
@@ -135,19 +139,6 @@ struct UninstallerTab: View {
             }
         }
     }
-
-    @ViewBuilder private func adminSection(_ items: [Trace]) -> some View {
-        if !items.isEmpty {
-            Section("관리자 권한이 필요해 직접 지워야 하는 항목") {
-                ForEach(items) { t in
-                    HStack {
-                        TraceRow(trace: t)
-                        Button("Finder에서 보기") { NSWorkspace.shared.activateFileViewerSelecting([t.url]) }.controlSize(.small)
-                    }
-                }
-            }
-        }
-    }
 }
 
 private func format(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
@@ -158,7 +149,7 @@ private struct TraceRow: View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text(trace.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                Text((trace.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath + (trace.caution.map { " · \($0)" } ?? ""))
+                Text((trace.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath + (trace.caution.map { " · \($0)" } ?? "") + (trace.needsAdmin ? " · 관리자 암호 필요" : ""))
                     .font(.caption).foregroundStyle(trace.caution == nil ? Color.secondary : .orange).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
@@ -176,9 +167,11 @@ private struct OutcomeView: View {
             if outcome.stillRunning {
                 Label("앱이 종료되지 않아 삭제하지 않았습니다. 저장하지 않은 작업이 있는지 확인한 뒤 다시 시도해 주세요.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
+            } else if outcome.cancelled {
+                Label("관리자 암호를 입력하지 않아 삭제하지 않았습니다.", systemImage: "xmark.circle.fill").foregroundStyle(.secondary)
             } else {
                 HStack {
-                    Label("\(outcome.moved.count)개를 휴지통으로 옮겼습니다.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    if outcome.moved.isEmpty { Label("삭제하지 못했습니다.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) } else { Label("\(outcome.moved.count)개를 휴지통으로 옮겼습니다.", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
                     Spacer()
                     if !outcome.moved.isEmpty { Button("되돌리기", action: undo) }
                 }

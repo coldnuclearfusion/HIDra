@@ -42,7 +42,7 @@ enum CommandLineTools {
         for app in apps where !query.isEmpty && app.name.localizedCaseInsensitiveContains(query) {
             print("== \(app.name) [\(app.identity.bundleID)] 내부 \(app.identity.nestedIDs.count) 그룹 \(app.identity.groups.count)")
             for t in Uninstaller.traces(of: app, among: apps) {
-                print(t.needsAdmin ? "  [관리자]" : t.caution == nil ? "  [선택]  " : "  [확인]  ", t.url.path, t.caution ?? "")
+                print(t.caution == nil ? "  [선택]" : "  [확인]", t.url.path, t.caution ?? "", t.needsAdmin ? "(관리자 암호 필요)" : "")
             }
         }
     }
