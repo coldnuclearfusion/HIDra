@@ -1,6 +1,6 @@
 #!/bin/zsh
-# 설치된 HIDra를 점검 모드로 다시 띄워 창 전환·키보드·일시정지를 실제 입력으로 확인한다. 약 1분, 그동안 키보드를 쓰지 말 것.
-# --only-switch, --only-fullscreen, --only-input, --only-settings, --only-uninstall: 일부만 점검. --stress-input: 한/영 전환 110회 반복.
+# 설치된 HIDra를 점검 모드로 다시 띄워 창 전환·키보드·일시정지·알람을 실제 입력으로 확인한다. 약 1분, 그동안 키보드를 쓰지 말 것.
+# --only-switch, --only-fullscreen, --only-input, --only-settings, --only-uninstall, --only-alarm: 일부만 점검. --stress-input: 한/영 전환 110회 반복.
 # --discord "<창 제목>": 디스코드에서 한글을 보낸 직후의 한/영 전환. 메시지를 실제로 보내므로 혼자 쓰는 채널에서만.
 # --measure-input: macOS 단축키 방식과 직접 전환 방식 비교.
 # 닫기·종료·최소화는 시험용 앱의 창에만 보낸다.

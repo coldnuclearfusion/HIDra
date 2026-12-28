@@ -21,13 +21,14 @@ private extension View {
 }
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case keyboard, mouse, switcher, uninstall, status
+    case keyboard, mouse, switcher, alarm, uninstall, status
     var id: Self { self }
     var title: String {
         switch self {
         case .keyboard: "키보드"
         case .mouse: "마우스"
         case .switcher: "창 전환"
+        case .alarm: "알람"
         case .uninstall: "앱 삭제"
         case .status: "일반"
         }
@@ -37,6 +38,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .keyboard: "keyboard"
         case .mouse: "computermouse"
         case .switcher: "macwindow.on.rectangle"
+        case .alarm: "alarm"
         case .uninstall: "trash"
         case .status: "gearshape"
         }
@@ -62,7 +64,7 @@ struct SettingsView: View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
             List(selection: $page) {
                 Section { ForEach([SettingsPage.keyboard, .mouse, .switcher], content: row) }
-                Section { row(.uninstall) }
+                Section { ForEach([SettingsPage.alarm, .uninstall], content: row) }
                 Section { row(.status) }
             }
             .navigationSplitViewColumnWidth(212)
@@ -72,6 +74,7 @@ struct SettingsView: View {
             detail.formStyle(.grouped).scrollContentBackground(.hidden)
         }
         .frame(minWidth: 820, minHeight: 540)
+        .onReceive(controller.showPage) { page = $0 }
     }
 
     static func window(_ controller: AppController, page: SettingsPage? = nil) -> NSWindow {
@@ -101,7 +104,7 @@ struct SettingsView: View {
         case .keyboard: controller.keyboard
         case .mouse: controller.mouse
         case .switcher: controller.switcher
-        case .uninstall: nil
+        case .alarm, .uninstall: nil
         case .status: controller.trusted ? nil : .needsPermission
         }
         return switch state {
@@ -117,7 +120,7 @@ struct SettingsView: View {
         case .keyboard: $controller.config.keyboard.enabled
         case .mouse: $controller.config.mouse.enabled
         case .switcher: $controller.config.switcher.enabled
-        case .uninstall, .status: nil
+        case .alarm, .uninstall, .status: nil
         }
     }
 
@@ -128,6 +131,7 @@ struct SettingsView: View {
             case .keyboard: KeyboardTab(controller: controller)
             case .mouse: MouseTab(controller: controller)
             case .switcher: SwitcherTab(controller: controller)
+            case .alarm: AlarmTab(controller: controller)
             case .uninstall:
                 Divider()
                 UninstallerTab(model: uninstaller)

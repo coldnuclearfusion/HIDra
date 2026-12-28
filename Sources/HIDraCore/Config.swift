@@ -6,6 +6,7 @@ public struct Config: Codable, Equatable, Sendable {
     public var keyboard = KeyboardConfig()
     public var mouse = MouseConfig()
     public var switcher = SwitcherConfig()
+    public var alarm = AlarmConfig()
 
     public init() {}
     public init(from decoder: Decoder) throws {
@@ -13,6 +14,7 @@ public struct Config: Codable, Equatable, Sendable {
         keyboard = try c.decodeIfPresent(KeyboardConfig.self, forKey: .keyboard) ?? .init()
         mouse = try c.decodeIfPresent(MouseConfig.self, forKey: .mouse) ?? .init()
         switcher = try c.decodeIfPresent(SwitcherConfig.self, forKey: .switcher) ?? .init()
+        alarm = try c.decodeIfPresent(AlarmConfig.self, forKey: .alarm) ?? .init()
     }
 
     public static func decode(_ data: Data) throws -> Config {

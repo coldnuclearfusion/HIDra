@@ -69,6 +69,10 @@ enum CommandLineTools {
         let controller = AppController(readOnly: true)
         // 저장되지 않는 예시. 두 번째는 안내문이 붙는 경우다.
         controller.config.keyboard.tapHold = [.init(from: "caps_lock", hold: "right_control", tap: "escape"), .init(from: "tab", hold: "left_shift", tap: "tab")]
+        var weekday = Alarm(hour: 7, minute: 0), weekend = Alarm(hour: 9, minute: 30)
+        (weekday.weekdays, weekday.label) = ([2, 3, 4, 5, 6], "일어나기")
+        (weekend.weekdays, weekend.enabled) = ([1, 7], false)
+        controller.config.alarm.alarms = [weekday, weekend]
         let model = SwitcherModel()
         let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
         model.icons[1] = finder?.icon
@@ -96,7 +100,14 @@ enum CommandLineTools {
                     .foregroundStyle(scheme == .dark ? .white : .black).background(scheme == .dark ? .black : .white)
                 }
             })),
-        ] + [uninstallerView()]
+        ] + [uninstallerView()] + [
+            ("alarm-ringing", AnyView(AlarmPanelView(center: AlarmCenter(previewRinging: [weekday])))),
+            ("alarm-missed", AnyView(AlarmPanelView(center: AlarmCenter(previewMissed: [weekday, weekend])))),
+            ("alarm-edit", AnyView(AlarmTab(controller: controller, expanded: weekday.id).formStyle(.grouped).frame(width: 640, height: 780))),
+        ].map { name, content in
+            let view = NSHostingView(rootView: content)
+            return (name, view.fittingSize, view)
+        }
         for (name, size, view) in views {
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
             window.contentView = view

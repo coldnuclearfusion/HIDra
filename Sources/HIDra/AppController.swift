@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import HIDraCore
 import SwiftUI
 
@@ -11,7 +12,7 @@ enum FeatureState: Equatable {
 final class AppController: ObservableObject {
     static let configURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/hidra/config.json")
 
-    @Published var config: Config { didSet { if config != oldValue { scheduleSave(); reconcile() } } }
+    @Published var config: Config { didSet { if config != oldValue { scheduleSave(); reconcile(); alarms.update(config.alarm) } } }
     @Published var paused = false { didSet { Log.info(paused ? "일시정지" : "재개"); reconcile() } }
     @Published private(set) var trusted = Permissions.accessibility
     @Published private(set) var partiallyTrusted = false
@@ -21,8 +22,11 @@ final class AppController: ObservableObject {
     @Published private(set) var devices: [PointingDevice] = []
     @Published private(set) var configError: String?
     @Published private(set) var inputSourceKey: Key?
+    /// 이미 열려 있는 설정 창을 다른 화면으로 옮긴다.
+    let showPage = PassthroughSubject<SettingsPage, Never>()
 
     let updater = Updater()
+    let alarms = AlarmCenter()
     private let registry = DeviceRegistry()
     private let mapper = HIDKeyMapper()
     private(set) lazy var engine = HookEngine(registry: registry)
@@ -64,11 +68,14 @@ final class AppController: ObservableObject {
             MainActor.assumeIsolated { self?.tick() }
         }
         tick()
+        alarms.onFinish = { [weak self] in self?.config.alarm.finish($0) }
+        alarms.start(config.alarm)
     }
 
     /// 종료 직전에 시스템에 남긴 것을 전부 되돌린다.
     func shutdown() {
         saveNow()
+        alarms.shutdown()
         engine.stop()
         mapper.restore()
         registry.applyAcceleration(nil)
@@ -88,6 +95,7 @@ final class AppController: ObservableObject {
             partiallyTrusted = partial
             if partial { Log.info("일부 앱만 허용됨: 전체 허용이 필요") }
         }
+        alarms.check()
         registry.refresh()
         if registry.devices != devices { devices = registry.devices }
         let key = InputSourceShortcut.key
@@ -219,6 +227,7 @@ final class AppController: ObservableObject {
         HID 매핑: \(mapper.current.map { "\(Keys.withUsage($0.source).name)→\(Keys.withUsage($0.destination).name)" }.joined(separator: ", "))
         입력 소스 단축키: \(inputSourceKey?.label ?? "단일 키 아님")
         포인팅 장치: \(devices.map { "\(String($0.vendorID, radix: 16)):\(String($0.productID, radix: 16))" }.joined(separator: ", "))
+        알람: \(config.alarm.alarms.filter(\.enabled).count)/\(config.alarm.alarms.count)개 켜짐  잠자기 방지: \(config.alarm.keepAwake)
         설정 오류: \(configError ?? "없음")
         --- 최근 로그 ---
         \(Log.tail(60))

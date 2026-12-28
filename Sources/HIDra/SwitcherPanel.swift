@@ -164,7 +164,7 @@ final class SwitcherController {
 }
 
 /// 패널은 키 윈도우가 되지 않으므로, 이게 없으면 첫 클릭이 무시된다.
-private final class ClickThroughHostingView<Content: View>: NSHostingView<Content> {
+final class ClickThroughHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 

@@ -50,6 +50,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             menu.addItem(withTitle: "\(name): \(state.label)", action: nil, keyEquivalent: "").isEnabled = false
         }
         menu.addItem(.separator())
+        AlarmMenu(controller: controller) { [weak self] in
+            self?.showSettings(.alarm)
+        }.items().forEach(menu.addItem)
+        menu.addItem(.separator())
         let pause = menu.addItem(withTitle: "모두 일시정지", action: #selector(togglePause), keyEquivalent: "")
         pause.target = self
         pause.state = controller.paused ? .on : .off
@@ -97,9 +101,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return menu
     }
 
-    @objc func openSettings() {
+    @objc func openSettings() { showSettings(nil) }
+
+    private func showSettings(_ page: SettingsPage?) {
+        if window != nil, let page { controller.showPage.send(page) }
         if window == nil {
-            let w = SettingsView.window(controller)
+            let w = SettingsView.window(controller, page: page)
             w.isReleasedWhenClosed = false
             w.center()
             w.delegate = self

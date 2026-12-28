@@ -38,6 +38,10 @@ final class IntegrationTest {
             await discord(CommandLine.arguments.dropFirst(i + 1).first ?? "")
             return finish(original)
         }
+        if CommandLine.arguments.contains("--only-alarm") {
+            await alarm()
+            return finish(original)
+        }
         guard controller.switcher == .on, let probe = NSRunningApplication.runningApplications(withBundleIdentifier: "local.hidra.probe").first else {
             check("준비", false, "창 전환이 꺼져 있거나 시험용 앱이 없음")
             return finish(original)
@@ -209,6 +213,7 @@ final class IntegrationTest {
             await wait(900)
             check("Q 앱 종료", probe.isTerminated, "")
         }
+        await alarm()
         finish(original)
     }
 
@@ -228,6 +233,97 @@ final class IntegrationTest {
             check("데스크탑 창 → 전체 화면", frontWindow() == full, "")
             await choose(desktop); await wait(1500)
         }
+    }
+
+    // MARK: 알람
+
+    /// 사용자의 알람은 건드리지 않고 따로 만든 것으로, 시각을 넘겨주어 기다리지 않고 점검한다. 소리는 가장 작게 난다.
+    private func alarm() async {
+        let defaults = UserDefaults.standard, key = AlarmCenter.lastCheckKey, saved = defaults.object(forKey: key)
+        defer { defaults.set(saved, forKey: key) }
+        func make(_ minutes: Double, daily: Bool = false) -> (Alarm, Date) {
+            let at = Date(timeIntervalSinceReferenceDate: ((Date.now.timeIntervalSinceReferenceDate / 60).rounded(.down) + minutes) * 60)
+            let c = Calendar.current.dateComponents([.hour, .minute], from: at)
+            var a = Alarm(hour: c.hour!, minute: c.minute!)
+            if daily { a.weekdays = Array(1...7) }
+            return (a, at)
+        }
+        func center(_ alarms: [Alarm], lastCheck: Date) -> AlarmCenter {
+            defaults.set(lastCheck, forKey: key)
+            var config = AlarmConfig()
+            (config.alarms, config.volume) = (alarms, 0.05)
+            let c = AlarmCenter()
+            c.onFinish = { config.finish($0); c.update(config) }
+            c.start(config)
+            return c
+        }
+
+        var (a, at) = make(3)
+        a.snoozeMinutes = 5
+        var c = center([a], lastCheck: .now)
+        c.check(now: at.addingTimeInterval(-1))
+        check("알람: 시각 전에는 조용함", c.ringing == nil && !c.panel.isVisible, "")
+        c.check(now: at)
+        await wait(400)
+        check("알람: 시각이 되면 울리고 창이 뜸", c.ringing?.alarms == [a] && c.isPlaying && c.panel.isVisible, "")
+        if let b = SelfUI.find("AXButton", "다시 알림") { SelfUI.press(b) }
+        await wait(400)
+        check("알람: 다시 알림을 누르면 멈춤", c.ringing == nil && abs((c.snoozed?.until.timeIntervalSinceNow ?? 0) - 300) < 2 && !c.isPlaying && !c.panel.isVisible, "")
+        c.check(now: .now.addingTimeInterval(5 * 60 + 1))
+        await wait(400)
+        check("알람: 정한 시간(5분) 뒤 다시 울림", c.ringing?.alarms == [a] && c.isPlaying && c.panel.isVisible && c.snoozed == nil, "")
+        if let b = SelfUI.find("AXButton", "끄기") { SelfUI.press(b) }
+        await wait(400)
+        check("알람: 끄기", c.ringing == nil && c.snoozed == nil && !c.isPlaying && !c.panel.isVisible, "")
+
+        let (daily, dailyAt) = make(3, daily: true)
+        c = center([daily], lastCheck: .now)
+        c.check(now: dailyAt)
+        c.check(now: dailyAt.addingTimeInterval(16 * 60))
+        await wait(300)
+        check("알람: 아무도 끄지 않으면 15분 뒤 멈추고 알려 줌", c.ringing == nil && !c.isPlaying && c.missed.map(\.rang) == [true] && c.panel.isVisible, "")
+        c.dismissMissed()
+
+        c = center([make(-12, daily: true).0, make(-5, daily: true).0], lastCheck: .now.addingTimeInterval(-3600))
+        await wait(300)
+        check("알람: 잠자는 동안 지나간 알람", c.missed.map(\.rang) == [false] && c.ringing?.alarms.count == 1, "5분 지난 것은 울리고 12분 지난 것은 알리기만 함")
+        c.stop()
+        await wait(300)
+        if let b = SelfUI.find("AXButton", "확인") { SelfUI.press(b) }
+        await wait(300)
+        check("알람: 놓친 알람 확인", c.missed.isEmpty && !c.panel.isVisible, "")
+
+        let silent = AlarmSounds.system.flatMap(\.sounds).filter { AlarmSounds.player(for: $0.id)?.url != $0.url }
+        check("알람: 기본 알람 앱의 소리", !AlarmSounds.system.isEmpty && silent.isEmpty, "\(AlarmSounds.system.map { "\($0.id) \($0.sounds.count)개" }.joined(separator: ", "))")
+        check("알람: 없는 소리여도 울림", AlarmSounds.player(for: "file:../../없는 파일.mp3") != nil, "")
+
+        // 음악 추가. 원본을 지워도 울려야 하고, 음악이 아닌 파일은 거절해야 한다.
+        let fm = FileManager.default, temp = fm.temporaryDirectory.appending(path: UUID().uuidString)
+        try? fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        let music = temp.appending(path: "HIDra 점검 \(UUID().uuidString.prefix(8)).aiff"), text = temp.appending(path: "글.mp3")
+        try? fm.copyItem(at: URL(filePath: "/System/Library/Sounds/Glass.aiff"), to: music)
+        try? Data("음악이 아님".utf8).write(to: text)
+        let added = try? AlarmSounds.add(music), again = try? AlarmSounds.add(music), refused = (try? AlarmSounds.add(text)) == nil
+        try? fm.removeItem(at: temp)
+        check("알람: 음악 추가", added != nil && added == again && refused && AlarmSounds.player(for: added!.id)?.url == AlarmSounds.find(added!.id)?.url, "")
+        if let added { try? fm.removeItem(at: added.url) }
+
+        // 메뉴. 저장되지 않는 설정으로 눌러 본다.
+        let scratch = AppController(readOnly: true)
+        scratch.config.alarm = AlarmConfig()
+        let menu = AlarmMenu(controller: scratch) {}
+        func click(_ items: [NSMenuItem], _ path: [String]) {
+            guard let item = items.first(where: { $0.title.hasPrefix(path[0]) }) else { return }
+            if path.count > 1 { click(item.submenu?.items ?? [], Array(path.dropFirst())) } else if let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+        }
+        click(menu.items(), ["새 알람", "10분 뒤"])
+        click(menu.items(), ["새 알람", "오후", "1시", Alarm.text(hour: 13, minute: 35)])
+        check("알람: 메뉴에서 만들기", scratch.config.alarm.alarms.map(\.temporary) == [true, false] && scratch.config.alarm.alarms.last?.hour == 13 && scratch.config.alarm.alarms.last?.minute == 35, "")
+        click(menu.items(), [Alarm.text(hour: 13, minute: 35)])
+        check("알람: 메뉴에서 끄기", scratch.config.alarm.alarms.last?.enabled == false, "")
+        click(menu.items(), ["맥 잠자기 방지"])
+        check("알람: 메뉴에서 잠자기 방지", scratch.config.alarm.keepAwake, "")
+        note("메뉴: " + menu.items().map(\.title).joined(separator: " | "))
     }
 
     // MARK: 설정 창

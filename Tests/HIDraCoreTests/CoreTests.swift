@@ -256,3 +256,89 @@ private let cmd = SwitcherModifier.command.flag
         #expect(Release(github: Data("<html>".utf8)) == nil)
     }
 }
+
+@Suite struct AlarmTests {
+    private let cal: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Asia/Seoul")!; return c }()
+    /// 2026-12-28은 월요일.
+    private func at(_ day: Int, _ hour: Int, _ minute: Int, _ second: Int = 0) -> Date {
+        cal.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute, second: second))!
+    }
+
+    @Test func nextOccurrence() {
+        var a = Alarm(hour: 7, minute: 30)
+        #expect(a.next(after: at(28, 7, 29, 59), calendar: cal) == at(28, 7, 30))
+        #expect(a.next(after: at(28, 7, 30), calendar: cal) == at(29, 7, 30), "정각에 다시 계산해도 같은 알람이 두 번 울리지 않는다")
+        a.weekdays = [2, 6] // 월, 금
+        #expect(a.next(after: at(28, 8, 0), calendar: cal) == at(32, 7, 30))
+        #expect(a.next(after: at(27, 8, 0), calendar: cal) == at(28, 7, 30))
+    }
+
+    @Test func skippedHourStillRings() {
+        var ny = Calendar(identifier: .gregorian); ny.timeZone = TimeZone(identifier: "America/New_York")!
+        // 2026-03-08 02:00에 03:00으로 건너뛴다.
+        let before = ny.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 1))!
+        #expect(Alarm(hour: 2, minute: 30).next(after: before, calendar: ny) == ny.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 3)))
+    }
+
+    @Test func dueCoversSleepAndIgnoresDisabled() {
+        var c = AlarmConfig()
+        var off = Alarm(hour: 7, minute: 10); off.enabled = false
+        c.alarms = [Alarm(hour: 8, minute: 0), Alarm(hour: 7, minute: 0), off, Alarm(hour: 9, minute: 0)]
+        #expect(c.due(after: at(28, 6, 0), through: at(28, 8, 0), calendar: cal).map(\.at) == [at(28, 7, 0), at(28, 8, 0)])
+        #expect(c.due(after: at(28, 8, 0), through: at(28, 8, 1), calendar: cal).isEmpty)
+        #expect(c.due(after: at(28, 9, 0), through: at(28, 8, 0), calendar: cal).isEmpty, "시계를 뒤로 돌린 경우")
+        #expect(c.next(after: at(28, 7, 5), calendar: cal) == at(28, 8, 0))
+    }
+
+    @Test func longSleepReportsMostRecentTime() {
+        var c = AlarmConfig()
+        var daily = Alarm(hour: 7, minute: 0); daily.weekdays = Array(1...7)
+        c.alarms = [daily]
+        #expect(c.due(after: at(27, 6, 0), through: at(30, 7, 1), calendar: cal).map(\.at) == [at(30, 7, 0)])
+    }
+
+    @Test func finishingTurnsOffOnlyOneShots() {
+        var c = AlarmConfig()
+        var daily = Alarm(hour: 7, minute: 0); daily.weekdays = Array(1...7)
+        c.alarms = [daily, Alarm(hour: 7, minute: 0), Alarm(hour: 7, minute: 0, temporary: true)]
+        c.finish(Set(c.alarms.map(\.id)))
+        #expect(c.alarms.map(\.enabled) == [true, false])
+        #expect(c.alarms[0].id == daily.id)
+    }
+
+    @Test func quickAlarms() {
+        var c = AlarmConfig()
+        c.add(minutesFromNow: 5, now: at(28, 23, 57, 30), calendar: cal)
+        #expect(c.alarms[0].hour == 0 && c.alarms[0].minute == 3 && c.alarms[0].temporary, "자정을 넘고, 일찍 울리지 않게 올림한다")
+        #expect(AlarmConfig.time(minutesFromNow: 5, now: at(28, 10, 0)) == at(28, 10, 5))
+        c.setEnabled(false, id: c.alarms[0].id)
+        #expect(c.alarms.isEmpty)
+        c.add(hour: 7, minute: 0)
+        c.setEnabled(false, id: c.alarms[0].id)
+        c.add(hour: 7, minute: 0)
+        #expect(c.alarms.count == 1 && c.alarms[0].enabled)
+    }
+
+    @Test func snoozeInterval() throws {
+        var a = Alarm(hour: 7, minute: 0), b = a, off = a
+        (a.snoozeMinutes, b.snoozeMinutes, off.snoozeMinutes, off.snooze) = (10, 5, 1, false)
+        #expect([a, b, off].snoozeMinutes == 5)
+        #expect([off].snoozeMinutes == nil)
+        let c = try Config.decode(Data(#"{"alarm":{"alarms":[{"hour":7},{"hour":7,"snoozeMinutes":0},{"hour":7,"snoozeMinutes":500}]}}"#.utf8))
+        #expect(c.alarm.alarms.map(\.snoozeMinutes) == [9, 1, 60])
+    }
+
+    @Test func labelsAndDecoding() throws {
+        var a = Alarm(hour: 7, minute: 0)
+        #expect(a.repeatLabel == "한 번")
+        for d in [1, 4, 2] { a.toggle(weekday: d) }
+        #expect(a.weekdays == [1, 2, 4] && a.repeatLabel == "월, 수, 일")
+        a.weekdays = [2, 3, 4, 5, 6]
+        #expect(a.repeatLabel == "평일")
+        let c = try Config.decode(Data(#"{"alarm":{"alarms":[{"hour":99,"weekdays":[9,3,3,1]}],"volume":7}}"#.utf8))
+        #expect(c.alarm.alarms[0].hour == 23 && c.alarm.alarms[0].weekdays == [1, 3] && c.alarm.alarms[0].sound == Alarm.defaultSound)
+        #expect(c.alarm.volume == 1 && !c.alarm.keepAwake)
+        #expect(try Config.decode(c.encoded()) == c)
+        #expect(try Config.decode(Data("{}".utf8)).alarm.alarms.isEmpty)
+    }
+}
